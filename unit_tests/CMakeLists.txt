@@ -2,6 +2,7 @@ enable_testing()
 
 add_subdirectory(testGrid)
 add_subdirectory(testSpatialHash)
+add_subdirectory(testRigidity)
 add_subdirectory(testLJ)
 add_subdirectory(testLJScript)
 add_subdirectory(testSW)
