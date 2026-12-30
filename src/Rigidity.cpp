@@ -38,30 +38,15 @@ Rigidity::Rigidity(const MatrixXd& coordinates)
 }
 
 std::vector<double> Rigidity::project(const Eigen::VectorXd& b) const{
-    VectorXd u,h;
-    u.setZero();
-    //Eigen::ConjugateGradient<Eigen::MatrixXd, Eigen::Lower|Eigen::Upper, Eigen::IncompleteCholesky<double>> cg;
-    //Eigen::LeastSquaresConjugateGradient<Eigen::MatrixXd> cg;
-    //u= cg.compute(matrixRTR).solve(b);
-    //std::cout << "#iterations:     " << cg.iterations() << std::endl;
-    //std::cout << "estimated error: " << cg.error()      << std::endl;
+    if (matrixR.rows() == 0) return {};     // a single particle has no bonds
 
-
-    Eigen::BDCSVD<Eigen::MatrixXd> cg;
-    cg.compute(matrixRTR,Eigen::ComputeThinU | Eigen::ComputeThinV);
-    u= cg.solve(b);
-    double residualError= (matrixRTR*u.transpose()-b).norm()/b.norm();
+    // Bond forces h of least norm with R^T h = b. Same solution as h= R (R^T R)^+ b, without squaring the condition
+    // number. Eigen::BDCSVD (3.4.0) returns wrong decompositions of some of these matrices.
+    const Eigen::MatrixXd matrixRT= matrixR.transpose();
+    const Eigen::VectorXd h= matrixRT.completeOrthogonalDecomposition().solve(b);
+    const double residualError= (matrixRT*h-b).norm()/b.norm();
     if (residualError>1e-5) {
         std::cout << "residual = " << residualError << ". Residual error too big." << std::endl;
     }
-
-    h= matrixR*u.transpose();
-    std::vector<double> hij(h.size(),0.0);
-
-    for(int i=0; i<h.size(); ++i)
-        hij[i]=h(i);
-
-    return hij;
+    return std::vector<double>(h.data(),h.data()+h.size());
 }
-
-

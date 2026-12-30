@@ -515,6 +515,11 @@ int calculateStress(const Configuration* pconfig,
         std::ofstream null_stream("/dev/null");  // For Unix/Linux/macOS
         std::streambuf* cout_buf = std::cout.rdbuf(); // Save original buffer
         std::cout.rdbuf(null_stream.rdbuf()); // Redirect std::cout to null
+        // spatial hash of all the particles, built once and shared by the threads (read only)
+        Vector3d hashOrigin,hashStep;
+        hashOrigin.setConstant(0.0);
+        hashStep.setConstant(influenceDistance);
+        ConstSpatialHash hashParticles(hashOrigin,hashStep,subconfig.coordinates.at(Current));
         #pragma omp parallel
         {
             Kim* p_kimLocal;
@@ -522,7 +527,7 @@ int calculateStress(const Configuration* pconfig,
                 p_kimLocal= new Kim(kim.modelname);
             //Kim kimLocal(kim.modelname);
             std::vector<double> fijCopy(bonds.fij.size(),0.0);
-            #pragma omp for
+            #pragma omp for schedule(dynamic,16)
             for (int i_particlei = 0; i_particlei < subconfig.numberOfParticles; ++i_particlei) {
                 // consider only contributing particles
                 if (subconfig.particleContributing[i_particlei] == 0) continue;
@@ -530,10 +535,16 @@ int calculateStress(const Configuration* pconfig,
                 std::cout << i_particlei << std::endl;
                 // stencil out particle and its neighborhood
                 Stencil singleParticleStencil(subconfig);
-                std::vector<Vector3d> centerParticleCoordinates;
-                centerParticleCoordinates.push_back(subconfig.coordinates.at(Current).row(i_particlei));
-                singleParticleStencil.expandStencil(centerParticleCoordinates, subconfig.coordinates.at(Current), 0.0,
-                                                    influenceDistance);
+                for (const auto &neighborBin: hashParticles.hashFunction(i_particlei).neighborList()) {
+                    const auto bin= hashParticles.hashTable.find(neighborBin);
+                    if (bin == hashParticles.hashTable.end()) continue;
+                    for (const auto &particle: bin->second) {
+                        const double distanceSquared= (subconfig.coordinates.at(Current).row(particle)
+                                                       -subconfig.coordinates.at(Current).row(i_particlei)).squaredNorm();
+                        if (distanceSquared <= influenceDistance*influenceDistance)
+                            singleParticleStencil.particleContributingMap.insert({particle, particle == i_particlei ? 1 : 0});
+                    }
+                }
                 SubConfiguration subconfigOfParticle{singleParticleStencil};
 
                 // form neighborlist of the particle
