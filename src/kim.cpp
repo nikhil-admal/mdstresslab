@@ -286,11 +286,18 @@ void Kim::broadcastToModel(const Configuration* config_ptr,
             );
 
 	if (error) MY_ERROR("KIM_API_set_data");
+	// The KIM API writes a warning to kim.log when the pointer of an unsupported callback is set, even to nullptr. The
+	// projection comes here once per particle: these messages would dominate the run time on a parallel file system.
+	KIM::SupportStatus processDEDrSupport;
+	error = computeArguments->GetCallbackSupportStatus(KIM::COMPUTE_CALLBACK_NAME::ProcessDEDrTerm,&processDEDrSupport);
+	if (error) MY_ERROR("unable to get ComputeCallback SupportStatus");
+	const bool skipProcessDEDr= (processDEDr_ptr == nullptr && processDEDrSupport == KIM::SUPPORT_STATUS::notSupported);
 	error = computeArguments->SetCallbackPointer(KIM::COMPUTE_CALLBACK_NAME::GetNeighborList,
 												 KIM::LANGUAGE_NAME::cpp, get_neigh_ptr, nl_ptr)
 			||
 
-            (processDEDr_ptr== nullptr ?
+            (skipProcessDEDr ? 0 :
+             processDEDr_ptr== nullptr ?
                 computeArguments->SetCallbackPointer(KIM::COMPUTE_CALLBACK_NAME::ProcessDEDrTerm,
                                                   KIM::LANGUAGE_NAME::cpp, nullptr, nullptr) :
                 computeArguments->SetCallbackPointer(KIM::COMPUTE_CALLBACK_NAME::ProcessDEDrTerm,
